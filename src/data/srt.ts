@@ -12,7 +12,7 @@ export type SrtData = {
 };
 
 export function parseSrt(text: string): SrtData {
-  const groups = text.split("\n\n");
+  const groups = normalizeNewlines(text).split("\n\n");
 
   const subtitles = groups
     .map((group) => {
@@ -61,4 +61,8 @@ export function injectCommentIntoSrtData(comment: string, data: SrtData): SrtDat
     ...data,
     subtitles: [commentSubtitle, ...data.subtitles],
   }
+}
+
+function normalizeNewlines(input: string): string {
+  return input.replace(/\r\n|\r/g, "\n");
 }
