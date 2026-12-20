@@ -12,6 +12,8 @@
   "dependencies": {
     "@effect/ai-openai": "4.2.1",
     "@effect/platform-bun": "4.2.1",
+    "@effect/ui-opentui": "4.2.1",
+    "@opentui/core": "0.9.9",
     "effect": "4.2.1"
   },
   "devDependencies": {

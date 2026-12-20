@@ -2,7 +2,7 @@ import { Argument, Command, Flag } from "effect/cli";
 import { HttpClient } from "effect/http";
 import type { PlatformError } from "effect/PlatformError";
 import type { ConfigError } from "effect/Config";
-import { Array as Arr, Effect, FileSystem, Match, Option } from "effect";
+import { Array as Arr, Effect, FileSystem, Match, Option, Schema } from "effect";
 import * as path from "node:path";
 import { injectCommentIntoSrtData, readSrtFile, writeSrtFile } from "../data/srt.ts";
 import {
@@ -13,17 +13,26 @@ import {
 } from "../data/subtitle-file-info.ts";
 import type { SubtitleTranslationData } from "../data/translation-data.ts";
 import { generateCacheId, generateSessionId } from "../data/session-id.ts";
-import { LLM_PROVIDERS, type LlmProvider, makeLanguageModelLayer } from "../services/llm-client.ts";
+import { LLM_PROVIDERS, makeLanguageModelLayer } from "../services/llm-client.ts";
 import { TmdbClient, type TmdbError } from "../services/tmdb-client.ts";
 import { TranslationCache } from "../services/translation-cache.ts";
 import { translateChunked, type TranslateChunkedParams } from "../translation/chunked-translation.ts";
 import packageJson from "../../package.json";
 
+export const translationDefaults = {
+  sourceLanguage: "en",
+  surroundingContextLength: 5,
+  concurrency: 1,
+  reasoning: false,
+  chunkSize: 30,
+  maxRetries: 3,
+};
+
 const input = Argument.Path("sourceSubtitles", { mustExist: true }).pipe(
   Argument.withDescription(`The path of subtitle file or directory to translate. Supported file types: ${SUPPORTED_SUBTITLE_INPUT_FILE_TYPES.join(", ")}.`),
 );
 const sourceLanguage = Flag.String("sourceLanguage").pipe(
-  Flag.withDefault("en"),
+  Flag.withDefault(translationDefaults.sourceLanguage),
   Flag.withDescription("Language code of source subtitles (e.g. en, fr, de)."),
 );
 const targetLanguage = Flag.String("targetLanguage").pipe(
@@ -37,39 +46,40 @@ const model = Flag.String("model").pipe(
 );
 
 const surroundingContextLength = Flag.Int("surroundingContextLength").pipe(
-  Flag.withDefault(5),
+  Flag.withDefault(translationDefaults.surroundingContextLength),
   Flag.withDescription("Amount of lines before and after translated ones in context."),
 );
 const concurrency = Flag.Int("concurrency").pipe(
-  Flag.withDefault(1),
+  Flag.withDefault(translationDefaults.concurrency),
   Flag.withDescription("Number of subtitles to translate in parallel."),
 );
 const reasoning = Flag.Boolean("reasoning").pipe(
-  Flag.withDefault(false),
+  Flag.withDefault(translationDefaults.reasoning),
   Flag.withDescription("Enable LLM reasoning."),
 );
 
 const chunkSize = Flag.Int("chunkSize").pipe(
-  Flag.withDefault(30),
+  Flag.withDefault(translationDefaults.chunkSize),
   Flag.withDescription("The amount of lines in a single translation chunk."),
 );
 const maxRetries = Flag.Int("maxRetries").pipe(
-  Flag.withDefault(3),
+  Flag.withDefault(translationDefaults.maxRetries),
   Flag.withDescription("The amount of retries for translating a chunk. Retry count grows when using less capable LLM models."),
 );
 
-type TranslateArgs = {
-  input: string;
-  sourceLanguage: string;
-  targetLanguage: string;
-  llmProvider: LlmProvider;
-  model: string;
-  chunkSize: number;
-  surroundingContextLength: number;
-  maxRetries: number;
-  concurrency: number;
-  reasoning: boolean;
-};
+export const TranslateArgs = Schema.Struct({
+  input: Schema.String,
+  sourceLanguage: Schema.String,
+  targetLanguage: Schema.String,
+  llmProvider: Schema.Literals(LLM_PROVIDERS),
+  model: Schema.String,
+  chunkSize: Schema.Int,
+  surroundingContextLength: Schema.Int,
+  maxRetries: Schema.Int,
+  concurrency: Schema.Int,
+  reasoning: Schema.Boolean,
+});
+type TranslateArgs = typeof TranslateArgs.Type;
 
 type TranslateError = PlatformError | ConfigError | TmdbError | SubtitleFileParsingError;
 type TranslateEnv = FileSystem.FileSystem | HttpClient.HttpClient | TmdbClient | TranslationCache;
@@ -93,7 +103,7 @@ export const translateCommand = Command.make(
   Command.withDescription("Translate subtitles. Automatically detects media type. Accepts a single file or a directory for batch translation."),
 );
 
-function runTranslation(args: TranslateArgs): Effect.Effect<void, TranslateError, TranslateEnv> {
+export function runTranslation(args: TranslateArgs): Effect.Effect<void, TranslateError, TranslateEnv> {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const stat = yield* fs.stat(args.input);

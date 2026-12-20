@@ -1,0 +1,40 @@
+import { BunFileSystem } from "@effect/platform-bun";
+import { OpenTuiTest } from "@effect/ui-opentui/testing";
+import { expect, test } from "bun:test";
+import { Effect } from "effect";
+import { TranslationForm } from "./tui.ts";
+
+test("the translation form keeps edits and blocks invalid submissions", () => Effect.runPromise(
+  Effect.gen(function* () {
+    const app = yield* OpenTuiTest.mount(TranslationForm, {});
+    const submit = app.pressKey("s", { ctrl: true });
+
+    yield* submit;
+    expect(app.captureFrame()).toContain("Enter a subtitle file or folder.");
+
+    yield* app.typeText("./missing-tui-fixture.srt");
+    yield* app.pressEnter;
+    yield* app.pressKey("\t");
+    yield* app.typeText("pl");
+    yield* app.pressKey("\t");
+    yield* app.pressArrow("right");
+    yield* app.pressKey("\t");
+    yield* app.typeText("fixture-model");
+
+    yield* app.pressKey("F2");
+    yield* app.pressKey("BACKSPACE");
+    yield* app.pressKey("BACKSPACE");
+    yield* app.typeText("0");
+    yield* submit;
+    expect(app.captureFrame()).toContain("Lines per chunk must be a positive whole number.");
+
+    yield* app.pressKey("BACKSPACE");
+    yield* app.typeText("2");
+    yield* app.pressKey("F2");
+    expect(app.captureFrame()).toContain("LMSTUDIO_URL");
+    expect(app.captureFrame()).toContain("fixture-model");
+
+    yield* submit;
+    expect(app.captureFrame()).toContain("Enter the path to an existing subtitle file or folder.");
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+));

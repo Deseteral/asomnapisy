@@ -12,6 +12,12 @@ CLI tool for translating movie subtitles using LLMs.
 
 ## Usage
 
+Run `asomnapisy` with no arguments in an interactive terminal to open the subtitle translation form. Enter the path to an `.srt` file or a folder, the language codes, and the model ID. Use Tab and Shift+Tab to move, the arrow keys to choose a provider, and F2 to edit advanced settings. Press Ctrl+S or select **Start translation** and press Enter. The form closes and translation progress appears in the terminal. Esc quits the form without translating.
+
+Source files need the source language code and TMDB ID in their names, for example `Movie.tmdb-123.en.srt`. Set the environment variables below before starting a translation.
+
+For scripts or subtitle extraction, keep using the CLI subcommands:
+
 ```bash
 asomnapisy translate <file.srt> \
   --targetLanguage pl \
@@ -36,6 +42,8 @@ No build step required - Bun runs TypeScript directly.
 bun install
 bun run src/main.ts --help
 ```
+
+Run `bun run build` to create standalone Linux x64 and macOS arm64 executables. The build installs the locked OpenTUI native packages for both targets.
 
 ## License
 This project is licensed under the [MIT license](LICENSE).
