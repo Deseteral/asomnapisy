@@ -9,6 +9,12 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     const app = yield* OpenTuiTest.mount(TranslationForm, {});
     const submit = app.pressKey("s", { ctrl: true });
 
+    const textColors = app.setup.captureSpans().lines.flatMap(({ spans }) =>
+      spans.filter(({ text }) => text.trim()).map(({ fg }) => fg.intent),
+    );
+    expect(new Set(textColors)).toEqual(new Set(["default"]));
+    expect(app.captureFrame()).toContain("✓Ollama");
+
     yield* submit;
     expect(app.captureFrame()).toContain("Enter a subtitle file or folder.");
 
@@ -32,6 +38,7 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     yield* app.typeText("2");
     yield* app.pressKey("F2");
     expect(app.captureFrame()).toContain("LMSTUDIO_URL");
+    expect(app.captureFrame()).toContain("✓LM Studio");
     expect(app.captureFrame()).toContain("fixture-model");
 
     yield* submit;
