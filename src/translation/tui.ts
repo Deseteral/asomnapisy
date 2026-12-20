@@ -1,5 +1,4 @@
 import { OpenTui, OpenTuiHost, OpenTuiSubscription } from "@effect/ui-opentui";
-import { RGBA } from "@opentui/core";
 import { Deferred, Effect, Exit, FileSystem, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { homedir } from "node:os";
@@ -25,7 +24,14 @@ const advancedFields = {
 } as const;
 const pages = { basic: basicFields, advanced: advancedFields };
 const labels = { ...basicFields, ...advancedFields };
-const foreground = RGBA.defaultForeground();
+const black = "#000000";
+const blue = "#0000a8";
+const green = "#00a800";
+const cyan = "#00a8a8";
+const red = "#a80000";
+const gray = "#a8a8a8";
+const yellow = "#ffff57";
+const white = "#ffffff";
 const textFields = Schema.Literals([
   "input", "sourceLanguage", "targetLanguage", "model",
   "chunkSize", "surroundingContextLength", "concurrency", "maxRetries",
@@ -168,30 +174,31 @@ export const TranslationForm = OpenTui.component({
     { key: "f2", whileTyping: true, message: messages.SwitchedPage() },
     { key: "escape", whileTyping: true, message: messages.Cancelled() },
   ])],
-  view: (h, { draft, page, focus, error, checking }) =>
-    h.box.style({
-      width: 70, maxWidth: "100%", paddingX: 2,
-      border: true, borderStyle: "rounded", borderColor: foreground, flexDirection: "column",
-    }).children(
-      h.text(h.b("asomnapisy"), "  /  Translate subtitles").style({ fg: foreground }),
-      h.text(page === "basic" ? "01  Translation setup" : "02  Advanced settings")
-        .style({ fg: foreground, marginBottom: 1 }),
+  view: (h, { draft, page, focus, error, checking }) => {
+    const setup = page === "basic";
+    const dialog = h.box.style({
+      width: "100%", paddingX: 2, backgroundColor: gray,
+      border: true, borderStyle: "double", borderColor: white,
+      titleAlignment: "center", titleColor: white, flexDirection: "column",
+    }).title(setup ? " Translate Subtitles " : " Translation Options ").children(
       Object.keys(pages[page]).map((key) => {
         const name = key as Field;
         const active = focus === name;
         if (name === "start") {
-          return h.text(active ? " ›  " : "    ", h.b("[ Start translation ]"))
-            .key(name).style({ fg: foreground });
+          return h.text(active ? " › " : "   ", h.span("  Start translation  ").style({
+            fg: active ? yellow : black, bg: green,
+          })).key(name).style({ fg: black });
         }
         const choices = name === "llmProvider" ? ["Ollama", "LM Studio", "OpenRouter"] : ["Off", "On"];
         const selected = name === "llmProvider" ? LLM_PROVIDERS.indexOf(draft.llmProvider) : Number(draft.reasoning);
         const control = name === "llmProvider" || name === "reasoning"
           ? h.tabSelect.style({
             height: 1, tabWidth: 13, flexGrow: 1, width: 0,
-            showDescription: false, showUnderline: false, showScrollArrows: false,
-            textColor: foreground, focusedTextColor: foreground, selectedTextColor: foreground,
-            focusedBackgroundColor: "transparent", selectedBackgroundColor: "transparent",
-          }).options(choices.map((choice, index) => ({ name: `${selected === index ? "✓" : " "}${choice}`, description: "" })))
+            showDescription: false, showUnderline: false,
+            backgroundColor: cyan, focusedBackgroundColor: cyan,
+            textColor: black, focusedTextColor: black, selectedTextColor: white,
+            selectedBackgroundColor: active ? blue : cyan,
+          }).options(choices.map((choice, index) => ({ name: `${selected === index ? "•" : " "}${choice}`, description: "" })))
             .selectedIndex(selected)
             .focused(active)
             .on("selectionChanged", ({ index }) => name === "llmProvider"
@@ -199,25 +206,50 @@ export const TranslationForm = OpenTui.component({
               : messages.SelectedReasoning({ enabled: index === 1 }))
           : h.input.style({
             flexGrow: 1, width: 0,
-            textColor: foreground, focusedTextColor: foreground, placeholderColor: foreground, cursorColor: foreground,
+            backgroundColor: blue, focusedBackgroundColor: blue,
+            textColor: white, focusedTextColor: yellow, placeholderColor: white, cursorColor: green,
             cursorStyle: { style: "line" },
           }).value(draft[name]).focused(active)
-            .placeholder(name === "input" ? "Movie.tmdb-123.en.srt or a folder" : name === "targetLanguage" ? "e.g. pl" : name === "model" ? "Model ID from your provider" : "")
+            .placeholder(name === "input" ? "Movie.tmdb-123.en.srt or dir" : name === "targetLanguage" ? "e.g. pl" : name === "model" ? "Model ID from your provider" : "")
             .on("input", ({ value }) => messages.Edited({ field: name, value }));
-        return h.box.style({ flexDirection: "row", marginBottom: 1 }).key(name).children(
-          h.text(active ? "› " : "  ", labels[name])
-            .style({ width: 23, fg: foreground }),
+        return h.box.style({ flexDirection: "row", marginBottom: name === "sourceLanguage" || name === "concurrency" ? 0 : 1 }).key(name).children(
+          h.text(active ? h.span("› ").style({ fg: red }) : "  ", labels[name])
+            .style({ width: 21, fg: black }),
           control,
         );
       }),
-      h.text(checking ? "Checking subtitle path…" : error ? h.b(`Error: ${error}`) : (page === "advanced"
+      h.text(checking ? "Checking subtitle path…" : error ? h.b(`Error: ${error}`) : (!setup
         ? "Defaults work for most subtitles."
         : draft.llmProvider === "openrouter" ? "Requires TMDB_ACCESS_TOKEN and OPENROUTER_API_KEY."
           : `Requires TMDB_ACCESS_TOKEN. ${draft.llmProvider === "ollama" ? "OLLAMA_URL" : "LMSTUDIO_URL"} is optional.`),
-      ).style({ fg: foreground, marginTop: 1 }),
-      h.text(`Tab / Shift+Tab  Move    ←/→  Choose    Ctrl+S  Start\nF2  ${page === "basic" ? "Advanced" : "Setup"}    Esc  Quit`)
-        .style({ fg: foreground, marginTop: 1 }),
-    ),
+      ).style({ fg: error ? red : black, marginTop: 1 }),
+    );
+
+    return h.box.style({ width: "100%", height: "100%", flexDirection: "column" }).children(
+      h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
+        h.text(h.b("asomnapisy"), "  ",
+          h.span(" ", h.span("T").style({ fg: red }), "ranslate ").style({ bg: setup ? green : gray }),
+          h.span(" ", h.span("O").style({ fg: red }), "ptions ").style({ bg: setup ? gray : green }),
+        ).style({ fg: black }),
+      ),
+      h.box.style({
+        flexGrow: 1, alignItems: "center", justifyContent: "center",
+        border: true, borderStyle: "double", borderColor: white, titleAlignment: "center", titleColor: white,
+      }).title(" ASOMNAPISY ").children(
+        h.box.style({ width: 69, maxWidth: "100%", paddingRight: 2, paddingBottom: 1 }).children(
+          h.box.style({ position: "absolute", top: 1, left: 2, right: 0, bottom: 0, backgroundColor: black }),
+          dialog,
+        ),
+      ),
+      h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
+        h.text(
+          h.span("F2").style({ fg: red }), setup ? " Options  " : " Translate  ",
+          h.span("Tab").style({ fg: red }), " Move  ", h.span("←/→").style({ fg: red }), " Select  ",
+          h.span("Ctrl+S").style({ fg: red }), " Run  ", h.span("Esc").style({ fg: red }), " Exit",
+        ).style({ fg: black }),
+      ),
+    );
+  },
 }).pipe(Component.provide(CheckPath.layer));
 
 function nextField(page: keyof typeof pages, focus: Field, backwards: boolean): Field {
@@ -230,7 +262,7 @@ export const setupTranslation = Effect.gen(function* () {
   yield* OpenTuiHost.mountEffect(TranslationForm, {}, {
     onEmit: (args) => { Deferred.doneUnsafe(result, Exit.succeed(args)); },
     renderer: {
-      backgroundColor: RGBA.defaultBackground(),
+      backgroundColor: blue,
       useMouse: false,
       onDestroy: () => { Deferred.doneUnsafe(result, Exit.succeed(null)); },
     },
