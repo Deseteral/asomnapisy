@@ -6,6 +6,29 @@ import * as path from "node:path";
 import { black, blue, cyan, gray, red, white, yellow } from "./colors.ts";
 
 const directoryEntry = Schema.Struct({ name: Schema.String, directory: Schema.Boolean });
+const graphemes = new Intl.Segmenter();
+
+function shortenLabel(label: string, width: number): string {
+  if (Bun.stringWidth(label) <= width) return label;
+  if (width <= 1) return "…";
+  const parts = Array.from(graphemes.segment(label), ({ segment }) => ({ segment, cells: Bun.stringWidth(segment) }));
+  let suffix = "";
+  let remaining = width - 1;
+  const prefixBudget = Math.floor(remaining / 3);
+  for (let part = parts.at(-1); part && remaining - part.cells >= prefixBudget; part = parts.at(-1)) {
+    parts.pop();
+    suffix = part.segment + suffix;
+    remaining -= part.cells;
+  }
+  let prefix = "";
+  for (const part of parts) {
+    if (part.cells > remaining) break;
+    prefix += part.segment;
+    remaining -= part.cells;
+  }
+  return `${prefix}…${suffix}`;
+}
+
 const messages = UiSchema.TaggedEnum({
   LoadedDirectory: { directory: Schema.String, entries: Schema.Array(directoryEntry), error: Schema.String },
   HighlightedEntry: { index: Schema.Int },
@@ -57,6 +80,8 @@ export const FilePicker = OpenTui.component({
     // Extensions include the leading dot; an empty list shows all files.
     extensions: Schema.Array(Schema.String),
     title: Schema.String,
+    width: Schema.Int,
+    height: Schema.Int,
   }),
   model: Schema.Struct({
     directory: Schema.String,
@@ -95,20 +120,22 @@ export const FilePicker = OpenTui.component({
     border: true, borderStyle: "double", borderColor: white,
     titleAlignment: "center", titleColor: white, flexDirection: "column",
   }).title(` ${h.props.title} `).children(
-    h.text(model.directory || "Opening folder…").style({ fg: black, height: 2 }),
+    h.text(shortenLabel(model.directory || "Opening folder…", h.props.width - 6))
+      .style({ fg: black, height: h.props.height < 20 ? 1 : 2, wrapMode: "none" }),
     h.select.style({
-      height: 8, backgroundColor: blue, focusedBackgroundColor: blue,
+      height: Math.max(1, Math.min(8, h.props.height - 10)), backgroundColor: blue, focusedBackgroundColor: blue,
       textColor: white, focusedTextColor: white,
       selectedBackgroundColor: cyan, selectedTextColor: yellow,
       showDescription: false, showScrollIndicator: true,
     }).key(model.directory).options(model.entries.map((entry) => ({
-      name: entry.directory ? `[${entry.name}]` : entry.name, description: "",
+      // Leave room for the dialog border and padding, the selection marker, and the scrollbar.
+      name: shortenLabel(entry.directory ? `[${entry.name}]` : entry.name, h.props.width - 10), description: "",
     }))).selectedIndex(model.selected).focused(!model.loading)
       .on("selectionChanged", ({ index }) => messages.HighlightedEntry({ index }))
       .on("itemSelected", ({ index }) => messages.ChoseEntry({ index })),
     h.text(model.loading ? "Reading folder…" : model.error || (model.entries.some((entry) => !entry.directory)
       ? "Choose a file. Folders appear in brackets." : "No matching files in this folder.")).style({
-      fg: model.error ? red : black, height: 2, marginTop: 1,
+      fg: model.error ? red : black, height: 2, marginTop: h.props.height < 20 ? 0 : 1,
     }),
   ),
 }).pipe(Component.provide(ReadDirectory.layer));

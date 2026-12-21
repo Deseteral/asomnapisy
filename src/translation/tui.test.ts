@@ -1,12 +1,13 @@
 import { BunFileSystem } from "@effect/platform-bun";
 import { OpenTuiTest } from "@effect/ui-opentui/testing";
 import { expect, test } from "bun:test";
-import { Effect } from "effect";
+import { Effect, FileSystem } from "effect";
+import { resolve } from "node:path";
 import { TranslationForm } from "./tui.ts";
 
 test("the translation form keeps edits and blocks invalid submissions", () => Effect.runPromise(
   Effect.gen(function* () {
-    const app = yield* OpenTuiTest.mount(TranslationForm, {});
+    const app = yield* OpenTuiTest.mount(TranslationForm, { width: 80, height: 24 });
     const submit = app.pressKey("s", { ctrl: true });
 
     const textColors = app.setup.captureSpans().lines.flatMap(({ spans }) =>
@@ -45,5 +46,72 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
 
     yield* submit;
     expect(app.captureFrame()).toContain("Enter the path to an existing subtitle file or folder.");
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+));
+
+test("the compact form keeps focus and errors visible without changing a pasted path", () => Effect.runPromise(
+  Effect.gen(function* () {
+    const paths: string[] = [];
+    const { stat } = FileSystem.makeNoop({});
+    const app = yield* OpenTuiTest.mount(TranslationForm, { width: 80, height: 24 }).pipe(
+      Effect.provide(FileSystem.layerNoop({ stat: (input) => {
+        paths.push(input);
+        return stat(input);
+      } })),
+    );
+    const input = " ./" + "nested-directory/".repeat(65) + "subtitles ";
+    yield* Effect.promise(() => app.setup.mockInput.pasteBracketedText(input));
+    yield* app.settle;
+    yield* app.pressKey("\t");
+    yield* app.pressKey("\t");
+    yield* app.typeText("pl");
+    yield* app.pressKey("\t");
+    yield* app.pressKey("\t");
+    yield* app.resize(50, 12);
+    expect(app.captureFrame()).toContain("› Model ID");
+    yield* app.typeText("fixture-model");
+    yield* app.pressKey("s", { ctrl: true });
+    expect(paths).toEqual([input]);
+    const frame = app.captureFrame();
+    expect(frame).toContain("› Subtitle path");
+    expect(frame).toContain("Error: Enter the path to an existing");
+    expect(frame).toContain("subtitle file or folder.");
+    expect(frame).toContain("Esc Exit");
+  }).pipe(Effect.scoped),
+));
+
+test("the picker shows distinct episode endings and chooses the original path", () => Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = yield* fs.stat(import.meta.path);
+    const prefix = `Series ${"劇".repeat(55)}`;
+    const second = `${prefix}.S01E02.tmdb-123.en.srt`;
+    const paths: string[] = [];
+    const app = yield* OpenTuiTest.mount(TranslationForm, { width: 80, height: 24 }).pipe(
+      Effect.provide(FileSystem.layerNoop({
+        stat: (input) => {
+          paths.push(input);
+          return Effect.succeed(file);
+        },
+        readDirectory: () => Effect.succeed([`${prefix}.S01E01.tmdb-123.en.srt`, second]),
+      })),
+    );
+    yield* app.pressKey("F3");
+    expect(app.captureFrame()).toContain("S01E01.tmdb-123.en.srt");
+    expect(app.captureFrame()).toContain("S01E02.tmdb-123.en.srt");
+    yield* app.resize(50, 12);
+    yield* app.pressArrow("down");
+    yield* app.pressArrow("down");
+    expect(app.captureFrame()).toContain("S01E02.tmdb-123.en.srt");
+    yield* app.pressEnter;
+    paths.length = 0;
+    yield* app.pressKey("\t");
+    yield* app.pressKey("\t");
+    yield* app.typeText("pl");
+    yield* app.pressKey("\t");
+    yield* app.pressKey("\t");
+    yield* app.typeText("fixture-model");
+    yield* app.pressKey("s", { ctrl: true });
+    expect(paths).toEqual([resolve(second)]);
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
 ));
