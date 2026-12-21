@@ -53,7 +53,7 @@ class ReadDirectory extends Command.Service<ReadDirectory>()("FilePicker/ReadDir
       }
       const result = yield* Effect.gen(function* () {
         const names = yield* fs.readDirectory(directory);
-        const entries = yield* Effect.forEach(names, (name) => Effect.gen(function* () {
+        const entries = yield* Effect.forEach(names.filter((name) => !name.startsWith(".")), (name) => Effect.gen(function* () {
           const stat = yield* fs.stat(path.join(directory, name)).pipe(Effect.option);
           if (stat._tag === "None") return [];
           if (stat.value.type === "Directory") return [{ name, directory: true }];
@@ -111,10 +111,15 @@ export const FilePicker = OpenTui.component({
       .run(ReadDirectory.make({ input: path.dirname($.model.directory), fromInput: false, extensions: $.props.extensions })),
     Cancelled: ($) => $.emit(null).run(Command.interrupt(ReadDirectory)),
   },
-  subscriptions: () => [OpenTuiSubscription.shortcuts([
-    { key: "escape", whileTyping: true, message: messages.Cancelled() },
-    { key: "backspace", whileTyping: true, message: messages.ParentDirectory() },
-  ])],
+  subscriptions: ({ model }) => [OpenTuiSubscription.onKeyPress(({ key, ctrl, meta, option, repeat, defaultPrevented }) => {
+    if (defaultPrevented || ctrl || meta || option || repeat) return;
+    if (key === "escape") return messages.Cancelled();
+    if (key === "backspace") return messages.ParentDirectory();
+    if (model.loading || !/^\p{L}$/u.test(key)) return;
+    const letter = key.toLowerCase();
+    const index = model.entries.findIndex(({ name }) => name.toLowerCase().startsWith(letter));
+    return index < 0 ? undefined : messages.HighlightedEntry({ index });
+  }, { preventDefault: true })],
   view: (h, model) => h.box.style({
     width: "100%", paddingX: 2, backgroundColor: gray,
     border: true, borderStyle: "double", borderColor: white,
@@ -134,7 +139,7 @@ export const FilePicker = OpenTui.component({
       .on("selectionChanged", ({ index }) => messages.HighlightedEntry({ index }))
       .on("itemSelected", ({ index }) => messages.ChoseEntry({ index })),
     h.text(model.loading ? "Reading folder…" : model.error || (model.entries.some((entry) => !entry.directory)
-      ? "Choose a file. Folders appear in brackets." : "No matching files in this folder.")).style({
+      ? "Choose a file. Type a letter to jump." : "No matching files. Type a letter to jump.")).style({
       fg: model.error ? red : black, height: 2, marginTop: h.props.height < 20 ? 0 : 1,
     }),
   ),

@@ -116,3 +116,37 @@ test("the picker shows distinct episode endings and chooses the original path", 
     expect(paths).toEqual([resolve(second)]);
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
 ));
+
+test("the picker skips dot entries and jumps to the first matching visible name", () => Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const directory = yield* fs.stat(".");
+    const app = yield* OpenTuiTest.mount(TranslationForm, { width: 80, height: 24 }).pipe(
+      Effect.provide(FileSystem.layerNoop({
+        stat: (input) => Effect.succeed({ ...directory, type: input.endsWith(".srt") ? "File" : "Directory" }),
+        readDirectory: (input) => Effect.succeed(input === resolve("Box")
+          ? ["Inside.srt"] : ["Zebra.srt", "Bucket", ".hidden-dir", "Barn.srt", "Box", ".hidden.srt", "Épisode.srt"]),
+      })),
+    );
+    yield* app.pressKey("o", { ctrl: true });
+    const frame = app.captureFrame();
+    expect(frame).toContain("[..]");
+    expect(frame).toContain("[Bucket]");
+    expect(frame).toContain("Barn.srt");
+    expect(frame).not.toContain(".hidden");
+
+    yield* app.pressKey("é");
+    expect(app.captureFrame()).toContain("▶ Épisode.srt");
+    yield* app.pressKey("z", { ctrl: true });
+    yield* app.pressKey("q");
+    expect(app.captureFrame()).toContain("▶ Épisode.srt");
+    yield* app.pressKey("B");
+    expect(app.captureFrame()).toContain("▶ [Box]");
+    yield* app.pressEnter;
+    expect(app.captureFrame()).toContain("Inside.srt");
+    yield* app.pressKey("BACKSPACE");
+    expect(app.captureFrame()).toContain("[Box]");
+    yield* app.pressEscape;
+    expect(app.captureFrame()).toContain("Translate Subtitles");
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+));
