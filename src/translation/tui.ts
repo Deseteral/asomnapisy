@@ -3,8 +3,10 @@ import { Deferred, Effect, Exit, FileSystem, Schema } from "effect";
 import { Command, Component, UiSchema } from "effect/ui";
 import { homedir } from "node:os";
 import { TranslateArgs, translationDefaults } from "../commands/translate.ts";
-import { parseFilePath } from "../data/subtitle-file-info.ts";
+import { parseFilePath, SUPPORTED_SUBTITLE_INPUT_FILE_TYPES } from "../data/subtitle-file-info.ts";
 import { LLM_PROVIDERS } from "../services/llm-client.ts";
+import { black, blue, green, cyan, red, gray, yellow, white } from "../tui/colors.ts";
+import { FilePicker } from "../tui/file-picker.ts";
 
 const basicFields = {
   input: "Subtitle path",
@@ -24,14 +26,6 @@ const advancedFields = {
 } as const;
 const pages = { basic: basicFields, advanced: advancedFields };
 const labels = { ...basicFields, ...advancedFields };
-const black = "#000000";
-const blue = "#0000a8";
-const green = "#00a800";
-const cyan = "#00a8a8";
-const red = "#a80000";
-const gray = "#a8a8a8";
-const yellow = "#ffff57";
-const white = "#ffffff";
 const textFields = Schema.Literals([
   "input", "sourceLanguage", "targetLanguage", "model",
   "chunkSize", "surroundingContextLength", "concurrency", "maxRetries",
@@ -44,6 +38,8 @@ const messages = UiSchema.TaggedEnum({
   SelectedReasoning: { enabled: Schema.Boolean },
   MovedFocus: { backwards: Schema.Boolean },
   SwitchedPage: {},
+  OpenedBrowser: {},
+  ClosedBrowser: { input: Schema.NullOr(Schema.String) },
   Submitted: {},
   RejectedPath: { error: Schema.String },
   Validated: { args: TranslateArgs },
@@ -113,6 +109,7 @@ export const TranslationForm = OpenTui.component({
     page: Schema.Literals(["basic", "advanced"]),
     error: Schema.String,
     checking: Schema.Boolean,
+    pickingFile: Schema.Boolean,
   }),
   message: messages,
   events: Schema.NullOr(TranslateArgs),
@@ -133,6 +130,7 @@ export const TranslationForm = OpenTui.component({
     page: "basic",
     error: "",
     checking: false,
+    pickingFile: false,
   }),
   update: {
     Edited: ($, { field, value }) => $.model.checking ? $.model : $.evolve({
@@ -144,6 +142,9 @@ export const TranslationForm = OpenTui.component({
     SwitchedPage: ($) => $.model.page === "basic"
       ? $.evolve({ page: "advanced", focus: "chunkSize", error: "" })
       : $.evolve({ page: "basic", focus: "input", error: "" }),
+    OpenedBrowser: ($) => $.model.checking ? $.model : $.evolve({ pickingFile: true }),
+    ClosedBrowser: ($, { input }) => input === null ? $.evolve({ pickingFile: false })
+      : $.evolve({ pickingFile: false, page: "basic", focus: "input", draft: { ...$.model.draft, input }, error: "" }),
     Submitted: ($) => {
       if ($.model.checking) return $.model;
       const { draft } = $.model;
@@ -165,18 +166,26 @@ export const TranslationForm = OpenTui.component({
     Validated: ($, { args }) => $.emit(args),
     Cancelled: ($) => $.emit(null),
   },
-  subscriptions: ({ model }) => [OpenTuiSubscription.shortcuts([
+  subscriptions: ({ model }) => [OpenTuiSubscription.shortcuts(model.pickingFile ? [] : [
     { key: "tab", shift: true, whileTyping: true, message: messages.MovedFocus({ backwards: true }) },
     { key: "tab", whileTyping: true, message: messages.MovedFocus({ backwards: false }) },
     { key: "return", whileTyping: true, message: model.focus === "start"
       ? messages.Submitted() : messages.MovedFocus({ backwards: false }) },
     { key: "s", ctrl: true, whileTyping: true, message: messages.Submitted() },
     { key: "f2", whileTyping: true, message: messages.SwitchedPage() },
+    { key: "f3", whileTyping: true, message: messages.OpenedBrowser() },
     { key: "escape", whileTyping: true, message: messages.Cancelled() },
   ])],
-  view: (h, { draft, page, focus, error, checking }) => {
+  view: (h, { draft, page, focus, error, checking, pickingFile }) => {
     const setup = page === "basic";
-    const dialog = h.box.style({
+    const dialog = pickingFile ? FilePicker(h, {
+      props: {
+        initialPath: draft.input,
+        extensions: SUPPORTED_SUBTITLE_INPUT_FILE_TYPES.map((extension) => `.${extension}`),
+        title: "Open Subtitle (*.srt)",
+      },
+      onEmit: (input) => messages.ClosedBrowser({ input }),
+    }) : h.box.style({
       width: "100%", paddingX: 2, backgroundColor: gray,
       border: true, borderStyle: "double", borderColor: white,
       titleAlignment: "center", titleColor: white, flexDirection: "column",
@@ -242,11 +251,15 @@ export const TranslationForm = OpenTui.component({
         ),
       ),
       h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
-        h.text(
+        (pickingFile ? h.text(
+          h.span("↑/↓").style({ fg: red }), " Move  ", h.span("Enter").style({ fg: red }), " Open  ",
+          h.span("Backspace").style({ fg: red }), " Up  ", h.span("Esc").style({ fg: red }), " Cancel",
+        ) : h.text(
           h.span("F2").style({ fg: red }), setup ? " Options  " : " Translate  ",
+          h.span("F3").style({ fg: red }), " Browse  ",
           h.span("Tab").style({ fg: red }), " Move  ", h.span("←/→").style({ fg: red }), " Select  ",
           h.span("Ctrl+S").style({ fg: red }), " Run  ", h.span("Esc").style({ fg: red }), " Exit",
-        ).style({ fg: black }),
+        )).style({ fg: black }),
       ),
     );
   },

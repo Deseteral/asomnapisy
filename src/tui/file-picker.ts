@@ -1,0 +1,114 @@
+import { OpenTui, OpenTuiSubscription } from "@effect/ui-opentui";
+import { Effect, FileSystem, Schema } from "effect";
+import { Command, Component, UiSchema } from "effect/ui";
+import { homedir } from "node:os";
+import * as path from "node:path";
+import { black, blue, cyan, gray, red, white, yellow } from "./colors.ts";
+
+const directoryEntry = Schema.Struct({ name: Schema.String, directory: Schema.Boolean });
+const messages = UiSchema.TaggedEnum({
+  LoadedDirectory: { directory: Schema.String, entries: Schema.Array(directoryEntry), error: Schema.String },
+  HighlightedEntry: { index: Schema.Int },
+  ChoseEntry: { index: Schema.Int },
+  ParentDirectory: {},
+  Cancelled: {},
+});
+
+class ReadDirectory extends Command.Service<ReadDirectory>()("FilePicker/ReadDirectory", {
+  args: { input: Schema.String, fromInput: Schema.Boolean, extensions: Schema.Array(Schema.String) },
+  success: messages,
+  mode: "switch",
+}) {
+  static readonly layer = this.toLayer(Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    return Effect.fnUntraced(function* ({ input, fromInput, extensions }) {
+      const expanded = input.startsWith("~/") ? homedir() + input.slice(1) : input;
+      let directory = path.resolve(expanded || ".");
+      if (fromInput && expanded) {
+        const stat = yield* fs.stat(directory).pipe(Effect.option);
+        if (stat._tag === "None" || stat.value.type !== "Directory") directory = path.dirname(directory);
+      }
+      const result = yield* Effect.gen(function* () {
+        const names = yield* fs.readDirectory(directory);
+        const entries = yield* Effect.forEach(names, (name) => Effect.gen(function* () {
+          const stat = yield* fs.stat(path.join(directory, name)).pipe(Effect.option);
+          if (stat._tag === "None") return [];
+          if (stat.value.type === "Directory") return [{ name, directory: true }];
+          return stat.value.type === "File" && (extensions.length === 0 || extensions.includes(path.extname(name)))
+            ? [{ name, directory: false }] : [];
+        }), { concurrency: 16 });
+        return entries.flat().sort((a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name));
+      }).pipe(Effect.result);
+      return messages.LoadedDirectory({
+        directory,
+        entries: result._tag === "Success"
+          ? [...(path.dirname(directory) !== directory ? [{ name: "..", directory: true }] : []), ...result.success]
+          : [],
+        error: result._tag === "Failure" ? "Cannot read this folder. Press Backspace to go up or Esc to return." : "",
+      });
+    });
+  }));
+}
+
+export const FilePicker = OpenTui.component({
+  name: "FilePicker",
+  props: Schema.Struct({
+    initialPath: Schema.String,
+    // Extensions include the leading dot; an empty list shows all files.
+    extensions: Schema.Array(Schema.String),
+    title: Schema.String,
+  }),
+  model: Schema.Struct({
+    directory: Schema.String,
+    entries: Schema.Array(directoryEntry),
+    selected: Schema.Int,
+    loading: Schema.Boolean,
+    error: Schema.String,
+  }),
+  message: messages,
+  events: Schema.NullOr(Schema.String),
+}).make({
+  init: ($) => $.set({ directory: "", entries: [], selected: 0, loading: true, error: "" })
+    .run(ReadDirectory.make({ input: $.props.initialPath, fromInput: true, extensions: $.props.extensions })),
+  update: {
+    LoadedDirectory: ($, loaded) => $.evolve({ ...loaded, selected: 0, loading: false }),
+    HighlightedEntry: ($, { index }) => $.evolve({ selected: index }),
+    ChoseEntry: ($, { index }) => {
+      const entry = $.model.entries[index];
+      if ($.model.loading || !entry) return $.model;
+      const input = path.join($.model.directory, entry.name);
+      return entry.directory
+        ? $.evolve({ loading: true, error: "" })
+          .run(ReadDirectory.make({ input, fromInput: false, extensions: $.props.extensions }))
+        : $.emit(input);
+    },
+    ParentDirectory: ($) => $.model.loading ? $.model : $.evolve({ loading: true, error: "" })
+      .run(ReadDirectory.make({ input: path.dirname($.model.directory), fromInput: false, extensions: $.props.extensions })),
+    Cancelled: ($) => $.emit(null).run(Command.interrupt(ReadDirectory)),
+  },
+  subscriptions: () => [OpenTuiSubscription.shortcuts([
+    { key: "escape", whileTyping: true, message: messages.Cancelled() },
+    { key: "backspace", whileTyping: true, message: messages.ParentDirectory() },
+  ])],
+  view: (h, model) => h.box.style({
+    width: "100%", paddingX: 2, backgroundColor: gray,
+    border: true, borderStyle: "double", borderColor: white,
+    titleAlignment: "center", titleColor: white, flexDirection: "column",
+  }).title(` ${h.props.title} `).children(
+    h.text(model.directory || "Opening folder…").style({ fg: black, height: 2 }),
+    h.select.style({
+      height: 8, backgroundColor: blue, focusedBackgroundColor: blue,
+      textColor: white, focusedTextColor: white,
+      selectedBackgroundColor: cyan, selectedTextColor: yellow,
+      showDescription: false, showScrollIndicator: true,
+    }).key(model.directory).options(model.entries.map((entry) => ({
+      name: entry.directory ? `[${entry.name}]` : entry.name, description: "",
+    }))).selectedIndex(model.selected).focused(!model.loading)
+      .on("selectionChanged", ({ index }) => messages.HighlightedEntry({ index }))
+      .on("itemSelected", ({ index }) => messages.ChoseEntry({ index })),
+    h.text(model.loading ? "Reading folder…" : model.error || (model.entries.some((entry) => !entry.directory)
+      ? "Choose a file. Folders appear in brackets." : "No matching files in this folder.")).style({
+      fg: model.error ? red : black, height: 2, marginTop: 1,
+    }),
+  ),
+}).pipe(Component.provide(ReadDirectory.layer));
