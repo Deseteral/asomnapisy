@@ -12,7 +12,7 @@ CLI tool for translating movie subtitles using LLMs.
 
 ## Usage
 
-Run `asomnapisy` with no arguments in an interactive terminal to open the subtitle translation form. Enter the path to an `.srt` file or a folder, the language codes, and the model ID. Use Tab and Shift+Tab to move, the arrow keys to choose a provider, and F2 to edit advanced settings. Press Ctrl+S or select **Start translation** and press Enter. The form closes and translation progress appears in the terminal. Esc quits the form without translating.
+Run `asomnapisy` with no arguments in an interactive terminal to open the subtitle translation form. Enter the path to an `.srt` file or a folder, or press Ctrl+O to browse for a subtitle file. Enter the language codes and model ID. Use Tab and Shift+Tab to move, the arrow keys to choose a provider, and Ctrl+T to switch between the main form and advanced options. Press Ctrl+S or select **Start translation** and press Enter. The form closes and translation progress appears in the terminal. Esc quits the form without translating.
 
 Source files need the source language code and TMDB ID in their names, for example `Movie.tmdb-123.en.srt`. Set the environment variables below before starting a translation.
 

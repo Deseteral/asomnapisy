@@ -180,8 +180,8 @@ export const TranslationForm = OpenTui.component({
       { key: "return", whileTyping: true, message: model.focus === "start"
         ? messages.Submitted() : messages.MovedFocus({ backwards: false }) },
       { key: "s", ctrl: true, whileTyping: true, message: messages.Submitted() },
-      { key: "f2", whileTyping: true, message: messages.SwitchedPage() },
-      { key: "f3", whileTyping: true, message: messages.OpenedBrowser() },
+      { key: "t", ctrl: true, whileTyping: true, message: messages.SwitchedPage() },
+      { key: "o", ctrl: true, whileTyping: true, message: messages.OpenedBrowser() },
       { key: "escape", whileTyping: true, message: messages.Cancelled() },
     ]),
   ],
@@ -272,11 +272,14 @@ export const TranslationForm = OpenTui.component({
         (pickingFile ? h.text(
           h.span("↑/↓").style({ fg: red }), " Move  ", h.span("Enter").style({ fg: red }), " Open  ",
           h.span(narrow ? "Bksp" : "Backspace").style({ fg: red }), " Up  ", h.span("Esc").style({ fg: red }), " Cancel",
+        ) : size.width < 76 ? h.text(
+          h.span("Ctrl+T").style({ fg: red }), setup ? " Opts " : " Back ",
+          h.span("Ctrl+O").style({ fg: red }), " Open ", h.span("Tab").style({ fg: red }), " ",
+          h.span("Ctrl+S").style({ fg: red }), " Run ", h.span("Esc").style({ fg: red }), " Exit",
         ) : h.text(
-          h.span("F2").style({ fg: red }), narrow ? " Page " : setup ? " Options  " : " Translate  ",
-          h.span("F3").style({ fg: red }), " Browse  ",
-          h.span("Tab").style({ fg: red }), narrow ? " Move " : " Move  ",
-          ...(narrow ? [] : [h.span("←/→").style({ fg: red }), " Select  "]),
+          h.span("Ctrl+T").style({ fg: red }), setup ? " Options  " : " Translate  ",
+          h.span("Ctrl+O").style({ fg: red }), " Browse  ",
+          h.span("Tab").style({ fg: red }), " Move  ", h.span("←/→").style({ fg: red }), " Select  ",
           h.span("Ctrl+S").style({ fg: red }), " Run  ", h.span("Esc").style({ fg: red }), " Exit",
         )).style({ fg: black, wrapMode: "none", height: 1 }),
       ),

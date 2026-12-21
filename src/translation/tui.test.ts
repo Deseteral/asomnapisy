@@ -16,6 +16,7 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     expect(new Set(textColors)).toEqual(new Set(["rgb"]));
     expect(app.captureFrame()).toContain("Translate Subtitles");
     expect(app.captureFrame()).toContain("•Ollama");
+    expect(app.captureFrame()).toContain("Ctrl+T Options  Ctrl+O Browse");
 
     yield* submit;
     expect(app.captureFrame()).toContain("Enter a subtitle file or folder.");
@@ -29,7 +30,7 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     yield* app.pressKey("\t");
     yield* app.typeText("fixture-model");
 
-    yield* app.pressKey("F2");
+    yield* app.pressKey("t", { ctrl: true });
     expect(app.captureFrame()).toContain("Translation Options");
     yield* app.pressKey("BACKSPACE");
     yield* app.pressKey("BACKSPACE");
@@ -39,7 +40,7 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
 
     yield* app.pressKey("BACKSPACE");
     yield* app.typeText("2");
-    yield* app.pressKey("F2");
+    yield* app.pressKey("t", { ctrl: true });
     expect(app.captureFrame()).toContain("LMSTUDIO_URL");
     expect(app.captureFrame()).toContain("•LM Studio");
     expect(app.captureFrame()).toContain("fixture-model");
@@ -76,7 +77,7 @@ test("the compact form keeps focus and errors visible without changing a pasted 
     expect(frame).toContain("› Subtitle path");
     expect(frame).toContain("Error: Enter the path to an existing");
     expect(frame).toContain("subtitle file or folder.");
-    expect(frame).toContain("Esc Exit");
+    expect(frame).toContain("Ctrl+T Opts Ctrl+O Open Tab Ctrl+S Run Esc Exit");
   }).pipe(Effect.scoped),
 ));
 
@@ -96,7 +97,7 @@ test("the picker shows distinct episode endings and chooses the original path", 
         readDirectory: () => Effect.succeed([`${prefix}.S01E01.tmdb-123.en.srt`, second]),
       })),
     );
-    yield* app.pressKey("F3");
+    yield* app.pressKey("o", { ctrl: true });
     expect(app.captureFrame()).toContain("S01E01.tmdb-123.en.srt");
     expect(app.captureFrame()).toContain("S01E02.tmdb-123.en.srt");
     yield* app.resize(50, 12);
