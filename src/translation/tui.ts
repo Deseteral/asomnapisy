@@ -187,24 +187,22 @@ export const TranslationForm = OpenTui.component({
   ],
   view: (h, { draft, page, focus, error, checking, pickingFile, size }) => {
     const setup = page === "basic";
-    const dialogWidth = Math.min(69, size.width - 2) - 2;
     const compact = size.height < 20;
     const narrow = size.width < 69;
     const fields = Object.keys(pages[page]) as Field[];
-    // Reserve rows for the frame, both bars, the shadow, and wrapped status text.
-    const visibleRows = Math.max(1, size.height - 10);
+    // Reserve two rows each for the bars, border, and wrapped status text.
+    const visibleRows = Math.max(1, size.height - 6);
     const first = Math.max(0, Math.min(fields.indexOf(focus), fields.length - visibleRows));
     const dialog = pickingFile ? FilePicker(h, {
       props: {
         initialPath: draft.input,
         extensions: SUPPORTED_SUBTITLE_INPUT_FILE_TYPES.map((extension) => `.${extension}`),
         title: "Open Subtitle (*.srt)",
-        width: dialogWidth,
-        height: size.height,
+        width: size.width,
       },
       onEmit: (input) => messages.ClosedBrowser({ input }),
     }) : h.box.style({
-      width: "100%", paddingX: 2, backgroundColor: gray,
+      width: "100%", flexGrow: 1, paddingX: 2, backgroundColor: gray,
       border: true, borderStyle: "double", borderColor: white,
       titleAlignment: "center", titleColor: white, flexDirection: "column",
     }).title(setup ? " Translate Subtitles " : " Translation Options ").children(
@@ -237,7 +235,7 @@ export const TranslationForm = OpenTui.component({
             textColor: white, focusedTextColor: yellow, placeholderColor: white, cursorColor: green,
             cursorStyle: { style: "line" },
           }).value(draft[name]).focused(active)
-            .placeholder(name === "input" ? "Movie.tmdb-123.en.srt or dir" : name === "targetLanguage" ? "e.g. pl" : name === "model" ? "Model ID from your provider" : "")
+            .placeholder(name === "input" ? "Subtitle file or folder" : name === "targetLanguage" ? "e.g. pl" : name === "model" ? "Provider model ID" : "")
             .on("input", ({ value }) => messages.Edited({ field: name, value }));
         return h.box.style({ flexDirection: "row", marginBottom: compact || name === "sourceLanguage" || name === "concurrency" ? 0 : 1 }).key(name).children(
           h.text(active ? h.span("› ").style({ fg: red }) : "  ", labels[name])
@@ -245,11 +243,12 @@ export const TranslationForm = OpenTui.component({
           control,
         );
       }),
+      h.box.style({ flexGrow: 1 }),
       h.text(checking ? "Checking subtitle path…" : error ? h.b(`Error: ${error}`) : (!setup
         ? "Defaults work for most subtitles."
         : draft.llmProvider === "openrouter" ? "Requires TMDB_ACCESS_TOKEN and OPENROUTER_API_KEY."
           : `Requires TMDB_ACCESS_TOKEN. ${draft.llmProvider === "ollama" ? "OLLAMA_URL" : "LMSTUDIO_URL"} is optional.`),
-      ).style({ fg: error ? red : black, marginTop: compact ? 0 : 1, maxHeight: compact ? Math.max(1, size.height - 7 - Math.min(visibleRows, fields.length)) : "auto" }),
+      ).style({ fg: error ? red : black, maxHeight: compact ? 2 : "auto" }),
     );
 
     return h.box.style({ width: "100%", height: "100%", flexDirection: "column" }).children(
@@ -259,15 +258,7 @@ export const TranslationForm = OpenTui.component({
           h.span(" ", h.span("O").style({ fg: red }), "ptions ").style({ bg: setup ? gray : green }),
         ).style({ fg: black }),
       ),
-      h.box.style({
-        flexGrow: 1, alignItems: "center", justifyContent: "center",
-        border: true, borderStyle: "double", borderColor: white, titleAlignment: "center", titleColor: white,
-      }).title(" ASOMNAPISY ").children(
-        h.box.style({ width: 69, maxWidth: "100%", paddingRight: 2, paddingBottom: 1 }).children(
-          h.box.style({ position: "absolute", top: 1, left: 2, right: 0, bottom: 0, backgroundColor: black }),
-          dialog,
-        ),
-      ),
+      dialog,
       h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
         (pickingFile ? h.text(
           h.span("↑/↓").style({ fg: red }), " Move  ", h.span("Enter").style({ fg: red }), " Open  ",

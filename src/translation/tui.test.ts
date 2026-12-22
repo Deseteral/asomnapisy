@@ -17,6 +17,7 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     expect(app.captureFrame()).toContain("Translate Subtitles");
     expect(app.captureFrame()).toContain("•Ollama");
     expect(app.captureFrame()).toContain("Ctrl+T Options  Ctrl+O Browse");
+    expect(app.captureFrame().split("\n")[21]).toContain("Requires TMDB_ACCESS_TOKEN.");
 
     yield* submit;
     expect(app.captureFrame()).toContain("Enter a subtitle file or folder.");
@@ -94,12 +95,16 @@ test("the picker shows distinct episode endings and chooses the original path", 
           paths.push(input);
           return Effect.succeed(file);
         },
-        readDirectory: () => Effect.succeed([`${prefix}.S01E01.tmdb-123.en.srt`, second]),
+        readDirectory: () => Effect.succeed([
+          `${prefix}.S01E01.tmdb-123.en.srt`, second,
+          ...Array.from({ length: 10 }, (_, i) => `Title ${i}.en.srt`),
+        ]),
       })),
     );
     yield* app.pressKey("o", { ctrl: true });
     expect(app.captureFrame()).toContain("S01E01.tmdb-123.en.srt");
     expect(app.captureFrame()).toContain("S01E02.tmdb-123.en.srt");
+    expect(app.captureFrame()).toContain("Title 9.en.srt");
     yield* app.resize(50, 12);
     yield* app.pressArrow("down");
     yield* app.pressArrow("down");

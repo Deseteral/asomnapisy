@@ -81,7 +81,6 @@ export const FilePicker = OpenTui.component({
     extensions: Schema.Array(Schema.String),
     title: Schema.String,
     width: Schema.Int,
-    height: Schema.Int,
   }),
   model: Schema.Struct({
     directory: Schema.String,
@@ -121,14 +120,14 @@ export const FilePicker = OpenTui.component({
     return index < 0 ? undefined : messages.HighlightedEntry({ index });
   }, { preventDefault: true })],
   view: (h, model) => h.box.style({
-    width: "100%", paddingX: 2, backgroundColor: gray,
+    width: "100%", flexGrow: 1, paddingX: 2, backgroundColor: gray,
     border: true, borderStyle: "double", borderColor: white,
     titleAlignment: "center", titleColor: white, flexDirection: "column",
   }).title(` ${h.props.title} `).children(
     h.text(shortenLabel(model.directory || "Opening folder…", h.props.width - 6))
-      .style({ fg: black, height: h.props.height < 20 ? 1 : 2, wrapMode: "none" }),
+      .style({ fg: black, height: 1, wrapMode: "none" }),
     h.select.style({
-      height: Math.max(1, Math.min(8, h.props.height - 10)), backgroundColor: blue, focusedBackgroundColor: blue,
+      flexGrow: 1, height: 0, minHeight: 1, backgroundColor: blue, focusedBackgroundColor: blue,
       textColor: white, focusedTextColor: white,
       selectedBackgroundColor: cyan, selectedTextColor: yellow,
       showDescription: false, showScrollIndicator: true,
@@ -140,7 +139,7 @@ export const FilePicker = OpenTui.component({
       .on("itemSelected", ({ index }) => messages.ChoseEntry({ index })),
     h.text(model.loading ? "Reading folder…" : model.error || (model.entries.some((entry) => !entry.directory)
       ? "Choose a file. Type a letter to jump." : "No matching files. Type a letter to jump.")).style({
-      fg: model.error ? red : black, height: 2, marginTop: h.props.height < 20 ? 0 : 1,
+      fg: model.error ? red : black,
     }),
   ),
 }).pipe(Component.provide(ReadDirectory.layer));
