@@ -32,13 +32,14 @@ const textFields = Schema.Literals([
 ]);
 const field = Schema.Union([textFields, Schema.Literals(["llmProvider", "reasoning", "start"])]);
 type Field = typeof field.Type;
+const page = Schema.Literals(["basic", "advanced"]);
 const terminalSize = Schema.Struct({ width: Schema.Int, height: Schema.Int });
 const messages = UiSchema.TaggedEnum({
   Edited: { field: textFields, value: Schema.String },
   SelectedProvider: { provider: TranslateArgs.fields.llmProvider },
   SelectedReasoning: { enabled: Schema.Boolean },
   MovedFocus: { backwards: Schema.Boolean },
-  SwitchedPage: {},
+  SwitchedPage: { page },
   OpenedBrowser: {},
   ClosedBrowser: { input: Schema.NullOr(Schema.String) },
   Resized: terminalSize.fields,
@@ -110,7 +111,7 @@ export const TranslationForm = OpenTui.component({
     size: terminalSize,
     draft: Schema.toEncoded(form),
     focus: field,
-    page: Schema.Literals(["basic", "advanced"]),
+    page,
     error: Schema.String,
     checking: Schema.Boolean,
     pickingFile: Schema.Boolean,
@@ -144,9 +145,8 @@ export const TranslationForm = OpenTui.component({
     SelectedProvider: ($, { provider }) => $.evolve({ draft: { ...$.model.draft, llmProvider: provider }, error: "" }),
     SelectedReasoning: ($, { enabled }) => $.evolve({ draft: { ...$.model.draft, reasoning: enabled }, error: "" }),
     MovedFocus: ($, { backwards }) => $.evolve({ focus: nextField($.model.page, $.model.focus, backwards) }),
-    SwitchedPage: ($) => $.model.page === "basic"
-      ? $.evolve({ page: "advanced", focus: "chunkSize", error: "" })
-      : $.evolve({ page: "basic", focus: "input", error: "" }),
+    SwitchedPage: ($, { page }) => $.model.page === page ? $.model
+      : $.evolve({ page, focus: page === "basic" ? "input" : "chunkSize", error: "" }),
     OpenedBrowser: ($) => $.model.checking ? $.model : $.evolve({ pickingFile: true }),
     ClosedBrowser: ($, { input }) => input === null ? $.evolve({ pickingFile: false })
       : $.evolve({ pickingFile: false, page: "basic", focus: "input", draft: { ...$.model.draft, input }, error: "" }),
@@ -177,11 +177,15 @@ export const TranslationForm = OpenTui.component({
     OpenTuiSubscription.shortcuts(model.pickingFile ? [] : [
       { key: "tab", shift: true, whileTyping: true, message: messages.MovedFocus({ backwards: true }) },
       { key: "tab", whileTyping: true, message: messages.MovedFocus({ backwards: false }) },
-      { key: "return", whileTyping: true, message: model.focus === "start"
-        ? messages.Submitted() : messages.MovedFocus({ backwards: false }) },
+      { key: "up", repeat: true, whileTyping: true, message: messages.MovedFocus({ backwards: true }) },
+      { key: "down", repeat: true, whileTyping: true, message: messages.MovedFocus({ backwards: false }) },
+      ...(model.focus === "input" || model.focus === "start" ? [{
+        key: "return", whileTyping: true,
+        message: model.focus === "input" ? messages.OpenedBrowser() : messages.Submitted(),
+      }] : []),
       { key: "s", ctrl: true, whileTyping: true, message: messages.Submitted() },
-      { key: "t", ctrl: true, whileTyping: true, message: messages.SwitchedPage() },
-      { key: "o", ctrl: true, whileTyping: true, message: messages.OpenedBrowser() },
+      { key: "t", ctrl: true, whileTyping: true, message: messages.SwitchedPage({ page: "basic" }) },
+      { key: "o", ctrl: true, whileTyping: true, message: messages.SwitchedPage({ page: "advanced" }) },
       { key: "escape", whileTyping: true, message: messages.Cancelled() },
     ]),
   ],
@@ -209,9 +213,9 @@ export const TranslationForm = OpenTui.component({
       (compact ? fields.slice(first, first + visibleRows) : fields).map((name) => {
         const active = focus === name;
         if (name === "start") {
-          return h.text(active ? " › " : "   ", h.span("  Start translation  ").style({
-            fg: active ? yellow : black, bg: green,
-          })).key(name).style({ fg: black });
+          return h.text(h.span("  Start translation  ").style({
+            fg: active ? green : black, bg: active ? black : green,
+          })).key(name);
         }
         const choices = name === "llmProvider" ? ["Ollama", "LM Studio", "OpenRouter"] : ["Off", "On"];
         const selected = name === "llmProvider" ? LLM_PROVIDERS.indexOf(draft.llmProvider) : Number(draft.reasoning);
@@ -220,8 +224,8 @@ export const TranslationForm = OpenTui.component({
             height: 1, tabWidth: name === "reasoning" && narrow ? 8 : 13, flexGrow: 1, width: 0,
             showDescription: false, showUnderline: false,
             backgroundColor: cyan, focusedBackgroundColor: cyan,
-            textColor: black, focusedTextColor: black, selectedTextColor: white,
-            selectedBackgroundColor: active ? blue : cyan,
+            textColor: black, focusedTextColor: black, selectedTextColor: yellow,
+            selectedBackgroundColor: blue,
           }).options(choices.map((choice, index) => ({ name: `${selected === index ? "•" : " "}${choice}`, description: "" })))
             .selectedIndex(selected)
             .focused(active)
@@ -238,8 +242,8 @@ export const TranslationForm = OpenTui.component({
             .placeholder(name === "input" ? "Subtitle file or folder" : name === "targetLanguage" ? "e.g. pl" : name === "model" ? "Provider model ID" : "")
             .on("input", ({ value }) => messages.Edited({ field: name, value }));
         return h.box.style({ flexDirection: "row", marginBottom: compact || name === "sourceLanguage" || name === "concurrency" ? 0 : 1 }).key(name).children(
-          h.text(active ? h.span("› ").style({ fg: red }) : "  ", labels[name])
-            .style({ width: 21, fg: black }),
+          h.text(` ${labels[name]}`.padEnd(20))
+            .style({ width: 21, fg: active ? gray : black, bg: active ? black : gray }),
           control,
         );
       }),
@@ -254,23 +258,19 @@ export const TranslationForm = OpenTui.component({
     return h.box.style({ width: "100%", height: "100%", flexDirection: "column" }).children(
       h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
         h.text(h.b("asomnapisy"), "  ",
-          h.span(" ", h.span("T").style({ fg: red }), "ranslate ").style({ bg: setup ? green : gray }),
-          h.span(" ", h.span("O").style({ fg: red }), "ptions ").style({ bg: setup ? gray : green }),
-        ).style({ fg: black }),
+          h.span(" ", h.span("Ctrl+T").style({ fg: red }), " Translate ").style({ bg: setup ? green : gray }),
+          h.span(" ", h.span("Ctrl+O").style({ fg: red }), " Options ").style({ bg: setup ? gray : green }),
+        ).style({ fg: black, height: 1, wrapMode: "none" }),
       ),
       dialog,
       h.box.style({ backgroundColor: gray, paddingX: 1 }).children(
         (pickingFile ? h.text(
           h.span("↑/↓").style({ fg: red }), " Move  ", h.span("Enter").style({ fg: red }), " Open  ",
           h.span(narrow ? "Bksp" : "Backspace").style({ fg: red }), " Up  ", h.span("Esc").style({ fg: red }), " Cancel",
-        ) : size.width < 76 ? h.text(
-          h.span("Ctrl+T").style({ fg: red }), setup ? " Opts " : " Back ",
-          h.span("Ctrl+O").style({ fg: red }), " Open ", h.span("Tab").style({ fg: red }), " ",
-          h.span("Ctrl+S").style({ fg: red }), " Run ", h.span("Esc").style({ fg: red }), " Exit",
         ) : h.text(
-          h.span("Ctrl+T").style({ fg: red }), setup ? " Options  " : " Translate  ",
-          h.span("Ctrl+O").style({ fg: red }), " Browse  ",
-          h.span("Tab").style({ fg: red }), " Move  ", h.span("←/→").style({ fg: red }), " Select  ",
+          h.span("↑/↓ Tab").style({ fg: red }), " Move  ",
+          ...(focus === "input" ? [h.span("Enter").style({ fg: red }), " Browse  "] : []),
+          ...(!narrow || focus === "llmProvider" || focus === "reasoning" ? [h.span("←/→").style({ fg: red }), " Select  "] : []),
           h.span("Ctrl+S").style({ fg: red }), " Run  ", h.span("Esc").style({ fg: red }), " Exit",
         )).style({ fg: black, wrapMode: "none", height: 1 }),
       ),

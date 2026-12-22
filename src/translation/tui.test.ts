@@ -16,22 +16,31 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
     expect(new Set(textColors)).toEqual(new Set(["rgb"]));
     expect(app.captureFrame()).toContain("Translate Subtitles");
     expect(app.captureFrame()).toContain("•Ollama");
-    expect(app.captureFrame()).toContain("Ctrl+T Options  Ctrl+O Browse");
+    expect(app.captureFrame()).toContain("Ctrl+T Translate  Ctrl+O Options");
+    expect(app.captureFrame()).toContain("Enter Browse");
     expect(app.captureFrame().split("\n")[21]).toContain("Requires TMDB_ACCESS_TOKEN.");
 
     yield* submit;
     expect(app.captureFrame()).toContain("Enter a subtitle file or folder.");
 
     yield* app.typeText("./missing-tui-fixture.srt");
+    yield* app.pressArrow("down");
+    const beforeEnter = app.setup.captureSpans().cursor;
     yield* app.pressEnter;
+    expect(app.setup.captureSpans().cursor).toEqual(beforeEnter);
     yield* app.pressKey("\t");
     yield* app.typeText("pl");
-    yield* app.pressKey("\t");
+    yield* app.pressArrow("down");
     yield* app.pressArrow("right");
+    yield* app.pressArrow("up");
+    yield* app.pressKey("\t");
     yield* app.pressKey("\t");
     yield* app.typeText("fixture-model");
 
     yield* app.pressKey("t", { ctrl: true });
+    expect(app.captureFrame()).toContain("Translate Subtitles");
+    yield* app.pressKey("o", { ctrl: true });
+    yield* app.pressKey("o", { ctrl: true });
     expect(app.captureFrame()).toContain("Translation Options");
     yield* app.pressKey("BACKSPACE");
     yield* app.pressKey("BACKSPACE");
@@ -41,12 +50,21 @@ test("the translation form keeps edits and blocks invalid submissions", () => Ef
 
     yield* app.pressKey("BACKSPACE");
     yield* app.typeText("2");
+    yield* app.pressKey("\t", { shift: true });
+    yield* app.pressArrow("up");
+    yield* app.pressArrow("right");
+    yield* app.pressArrow("down");
+    expect(app.captureFrame()).toContain("•On");
     yield* app.pressKey("t", { ctrl: true });
     expect(app.captureFrame()).toContain("LMSTUDIO_URL");
     expect(app.captureFrame()).toContain("•LM Studio");
     expect(app.captureFrame()).toContain("fixture-model");
+    yield* app.resize(50, 12);
+    expect(app.captureFrame()).toContain("•LM Studio");
+    yield* app.resize(80, 24);
 
-    yield* submit;
+    yield* app.pressKey("\t", { shift: true });
+    yield* app.pressEnter;
     expect(app.captureFrame()).toContain("Enter the path to an existing subtitle file or folder.");
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
 ));
@@ -70,15 +88,22 @@ test("the compact form keeps focus and errors visible without changing a pasted 
     yield* app.pressKey("\t");
     yield* app.pressKey("\t");
     yield* app.resize(50, 12);
-    expect(app.captureFrame()).toContain("› Model ID");
+    const label = (name: string): { fg: number[]; bg: number[] } => {
+      const span = app.setup.captureSpans().lines.flatMap(({ spans }) => spans).find(({ text }) => text.includes(name));
+      if (!span) throw new Error(`Missing label: ${name}`);
+      return { fg: span.fg.toInts(), bg: span.bg.toInts() };
+    };
+    const focusedModel = label("Model ID");
+    expect(focusedModel.bg).not.toEqual(focusedModel.fg);
     yield* app.typeText("fixture-model");
     yield* app.pressKey("s", { ctrl: true });
     expect(paths).toEqual([input]);
     const frame = app.captureFrame();
-    expect(frame).toContain("› Subtitle path");
+    expect(label("Subtitle path")).toEqual(focusedModel);
+    expect(label("Model ID")).toEqual({ fg: focusedModel.bg, bg: focusedModel.fg });
     expect(frame).toContain("Error: Enter the path to an existing");
     expect(frame).toContain("subtitle file or folder.");
-    expect(frame).toContain("Ctrl+T Opts Ctrl+O Open Tab Ctrl+S Run Esc Exit");
+    expect(frame).toContain("↑/↓ Tab Move  Enter Browse  Ctrl+S Run  Esc Exit");
   }).pipe(Effect.scoped),
 ));
 
@@ -101,7 +126,7 @@ test("the picker shows distinct episode endings and chooses the original path", 
         ]),
       })),
     );
-    yield* app.pressKey("o", { ctrl: true });
+    yield* app.pressEnter;
     expect(app.captureFrame()).toContain("S01E01.tmdb-123.en.srt");
     expect(app.captureFrame()).toContain("S01E02.tmdb-123.en.srt");
     expect(app.captureFrame()).toContain("Title 9.en.srt");
@@ -133,7 +158,7 @@ test("the picker skips dot entries and jumps to the first matching visible name"
           ? ["Inside.srt"] : ["Zebra.srt", "Bucket", ".hidden-dir", "Barn.srt", "Box", ".hidden.srt", "Épisode.srt"]),
       })),
     );
-    yield* app.pressKey("o", { ctrl: true });
+    yield* app.pressEnter;
     const frame = app.captureFrame();
     expect(frame).toContain("[..]");
     expect(frame).toContain("[Bucket]");
